@@ -1,5 +1,18 @@
 import os
 
+bl_info = {
+    "name": "BeamNG Collada Importer/Exporter",
+    "author": "Blenux",
+    "version": (2, 1, 1),
+    "blender": (5, 0, 1),
+    "location": "File > Import/Export > BeamNG Collada",
+    "description": "Import and export .dae and .cdae mesh files plus full "
+                   "materials pipeline",
+    "doc_url": "https://github.com/Blenux/io_beamng_dae",
+    "tracker_url": "https://github.com/Blenux/io_beamng_dae/issues",
+    "category": "Import-Export",
+}
+
 import bpy
 from bpy.props import StringProperty
 
@@ -14,9 +27,17 @@ from .nodes.beamng_material_node import (
 from .core.paints import BeamNGVehiclePaintSlot, BeamNGVehiclePaints
 from .operators.import_dae import ImportDAE
 from .operators.export_dae import ExportDAE
+from .operators.import_vehicle import ImportVehicle
+from .operators.export_vehicle import ExportVehiclePC
+from .operators.import_jbeam import ImportJbeam
+from .operators.export_jbeam import ExportJbeam
+from .operators.swap_vehicle_part import SwapVehiclePart
+from .operators.open_jbeam_text import OpenJbeamText
+from .operators.jbeam_ops import JbeamSyncToText, JbeamConnectSelected, JbeamRenameNode, JbeamFlipWinding, JbeamNodeInfo
 from .operators.import_materials_json import ImportMaterialsJSON
 from .operators.export_materials_json import ExportMaterialsJSON
 from .ui.filehandler import IO_FH_dae_native
+from .ui.filehandler_jbeam import IO_FH_jbeam
 from .ui.filehandler_materials import IO_FH_materials_json
 from .ui.import_panel import ImportDAEPanel
 from .ui.export_panel import ExportDAEPanel
@@ -27,12 +48,16 @@ from .ui.import_materials_panel import ImportMaterialsJSONPanel
 def menu_import(self, context):
     layout = self.layout
     layout.operator(ImportDAE.bl_idname, text="BeamNG Collada (.dae, .cdae)")
+    layout.operator(ImportVehicle.bl_idname, text="BeamNG Vehicle (.pc)")
+    layout.operator(ImportJbeam.bl_idname, text="BeamNG JBeam (.jbeam)")
     layout.operator(ImportMaterialsJSON.bl_idname, text="BeamNG Materials (.materials.json)")
 
 
 def menu_export(self, context):
     layout = self.layout
     layout.operator(ExportDAE.bl_idname, text="BeamNG Collada (.dae, .cdae)")
+    layout.operator(ExportVehiclePC.bl_idname, text="BeamNG Vehicle Config (.pc)")
+    layout.operator(ExportJbeam.bl_idname, text="BeamNG JBeam (.jbeam)")
     layout.operator(ExportMaterialsJSON.bl_idname, text="BeamNG Materials (.materials.json)")
 
 
@@ -110,11 +135,23 @@ classes = (
     # DAE operators
     ImportDAE,
     ExportDAE,
+    ImportVehicle,
+    ExportVehiclePC,
+    ImportJbeam,
+    ExportJbeam,
+    SwapVehiclePart,
+    OpenJbeamText,
+    JbeamSyncToText,
+    JbeamConnectSelected,
+    JbeamRenameNode,
+    JbeamFlipWinding,
+    JbeamNodeInfo,
     # Materials JSON operators
     ImportMaterialsJSON,
     ExportMaterialsJSON,
     # File handlers
     IO_FH_dae_native,
+    IO_FH_jbeam,
     IO_FH_materials_json,
     # Panels
     ImportDAEPanel,
@@ -140,12 +177,36 @@ def register():
     bpy.types.TOPBAR_MT_file_import.append(menu_import)
     bpy.types.TOPBAR_MT_file_export.append(menu_export)
 
+    # EXPERIMENTAL — dev-only JBeam text tools. The experiments/ dir lives
+    # outside the package, so it never ships in the addon zip.
+    try:
+        import importlib.util
+        _exp = os.path.join(os.path.dirname(
+            os.path.dirname(os.path.realpath(__file__))),
+            "experiments", "jbeam_text.py")
+        if os.path.isfile(_exp):
+            _spec = importlib.util.spec_from_file_location(
+                "io_beamng_dae_experiments.jbeam_text", _exp)
+            _m = importlib.util.module_from_spec(_spec)
+            _spec.loader.exec_module(_m)
+            _m.register()
+            globals()["_jbeam_text_exp"] = _m
+    except Exception:
+        pass
+
 
 def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     bpy.types.TOPBAR_MT_file_export.remove(menu_export)
 
     del bpy.types.Scene.bng_vehicle_paints
+
+    _m = globals().pop("_jbeam_text_exp", None)
+    if _m:
+        try:
+            _m.unregister()
+        except Exception:
+            pass
 
     from .ui import beamng_sidebar
     beamng_sidebar.unregister()

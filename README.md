@@ -2,6 +2,8 @@
 
 A Blender extension for importing and exporting BeamNG.drive Collada (`.dae`) and Cached Collada (`.cdae`) mesh files. Uses a pure-Python native module for parsing and writing, with numpy-vectorized Blender mesh operations.
 
+**Repository role:** public release source for GitHub Releases and the Blender extension site. The C++ `io_beamng_dae_dev` repository is local development/testing only.
+
 ## Features
 
 - Import `.dae` (Collada XML) and `.cdae` (Cached Collada binary) files
@@ -38,7 +40,7 @@ You can add this repository directly in Blender for automatic install and update
 
 ### Manual Install
 
-Download the `.zip` from [GitHub Releases](https://github.com/Blenux/io_beamng_dae_dev/releases) and use **Install from Disk**.
+Download the `.zip` from [GitHub Releases](https://github.com/Blenux/io_beamng_dae/releases) and use **Install from Disk**.
 
 ## Usage
 
@@ -109,7 +111,23 @@ This produces a `.zip` file at the repo root that can be installed via Blender's
 
 ## Releasing
 
-This repo hosts the source code. The extension release (`.zip` + `index.json`) is published to a separate [blender-extensions](https://github.com/Blenux/blender-extensions) repository.
+**This pure-Python repository is the release source** for GitHub Releases and
+the Blender extension site. The C++ `io_beamng_dae_dev` repository is local
+development/testing only and must not be published to `blender-extensions`.
+
+The release (`.zip` + `index.json`) is published to a separate
+[blender-extensions](https://github.com/Blenux/blender-extensions) repository.
+
+### Release workflow
+
+```bash
+# Build the zip, stage it in ../blender-extensions, regenerate index.json,
+# then commit and push the extension site
+./scripts/release.sh
+
+# Stage only — no commit or push
+DRY_RUN=1 ./scripts/release.sh
+```
 
 ### Manual release workflow
 

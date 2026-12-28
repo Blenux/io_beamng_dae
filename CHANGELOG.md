@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 — Export correctness fixes
+
+- Export UV sets in UV Maps panel order instead of treating the active UV as UV0
+- Resolve material slots from the evaluated object so Geometry Nodes-generated materials export as separate regions
+- Respect object-linked material slots during export
+
 ## 2.1.0 — Full BeamNG materials pipeline
 
 - Complete stage/material key coverage driven by vendored key maps (~120 stage keys, ~40 material keys); unknown keys preserved in `extra_json` for lossless round-trip

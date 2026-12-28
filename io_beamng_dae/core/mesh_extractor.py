@@ -97,7 +97,9 @@ class MeshExtractor:
             else:
                 used_slots = set()
 
-            for slot_idx, mat in enumerate(obj.data.materials):
+            material_owner = eval_obj if eval_obj is not None else obj
+            for slot_idx, slot in enumerate(material_owner.material_slots):
+                mat = slot.material
                 if mat is None:
                     continue
                 if slot_idx not in used_slots:
@@ -263,20 +265,14 @@ class MeshExtractor:
                     uv0_data = uv0_data.reshape(-1, 2)
                     uv_layer_names.append(active_uv.name)
             else:
-                uv0_layer = mesh.uv_layers.get("UV0")
-                if uv0_layer is None:
-                    uv0_layer = mesh.uv_layers.active
-                if uv0_layer:
-                    uv0_data = np.empty(loop_count * 2, dtype=np.float32)
-                    uv0_layer.data.foreach_get("uv", uv0_data)
-                    uv0_data = uv0_data.reshape(-1, 2)
-                    uv_layer_names.append(uv0_layer.name)
+                uv_layers = list(mesh.uv_layers)
+                uv0_layer = uv_layers[0]
+                uv0_data = np.empty(loop_count * 2, dtype=np.float32)
+                uv0_layer.data.foreach_get("uv", uv0_data)
+                uv0_data = uv0_data.reshape(-1, 2)
+                uv_layer_names.append(uv0_layer.name)
 
-                extra_uv_layers = []
-                for layer in mesh.uv_layers:
-                    if layer != uv0_layer:
-                        extra_uv_layers.append(layer)
-
+                extra_uv_layers = uv_layers[1:]
                 if extra_uv_layers:
                     first_extra = extra_uv_layers[0]
                     uv1_data = np.empty(loop_count * 2, dtype=np.float32)

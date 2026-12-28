@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "io_beamng_dae"
-version = "2.1.0"
+version = "2.1.1"
 name = "BeamNG Collada Importer/Exporter"
 tagline = "Import and export .dae and .cdae mesh files plus full materials pipeline"
 maintainer = "Blenux"

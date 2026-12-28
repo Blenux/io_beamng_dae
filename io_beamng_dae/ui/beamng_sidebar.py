@@ -2,6 +2,8 @@
 material validation."""
 
 import bpy
+import json
+import os
 from bpy.props import EnumProperty, StringProperty, BoolProperty
 from bpy.types import Operator, Panel
 
@@ -173,6 +175,24 @@ class VIEW3D_PT_beamng(Panel):
     def draw(self, context):
         layout = self.layout
         layout.label(text="BeamNG Tools", icon='MATERIAL')
+        col = layout.column(align=True)
+        col.operator("import_scene.beamng_vehicle",
+                     text="Import Vehicle (.pc)", icon='AUTO')
+        col.operator("import_scene.dae_native",
+                     text="Import .dae / .cdae", icon='IMPORT')
+        col.operator("import_scene.materials_json",
+                     text="Import .materials.json", icon='MATERIAL')
+        col.operator("import_scene.beamng_jbeam",
+                     text="Import .jbeam", icon='NODETREE')
+        col.separator()
+        col.operator("export_scene.beamng_vehicle_pc",
+                     text="Export Vehicle Config (.pc)", icon='AUTO')
+        col.operator("export_scene.dae_native",
+                     text="Export .dae / .cdae", icon='EXPORT')
+        col.operator("export_scene.materials_json",
+                     text="Export .materials.json", icon='MATERIAL')
+        col.operator("export_scene.beamng_jbeam",
+                     text="Export .jbeam", icon='NODETREE')
 
 
 class VIEW3D_PT_beamng_glowmap(Panel):
@@ -245,6 +265,43 @@ class VIEW3D_PT_beamng_electrics(Panel):
         row.operator("beamng.electric_add", text="Add", icon='ADD')
 
 
+def _find_layer_coll(lc, name):
+    if lc.name == name:
+        return lc
+    for c in lc.children:
+        r = _find_layer_coll(c, name)
+        if r:
+            return r
+    return None
+
+
+class VIEW3D_PT_beamng_parts(Panel):
+    bl_label = "Vehicle Parts"
+    bl_parent_id = "VIEW3D_PT_beamng"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "BeamNG"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        parts_json = scene.get("bng_vehicle_parts")
+        if not parts_json:
+            layout.label(text="No vehicle imported")
+            return
+        parts = json.loads(parts_json)
+        layout.label(text=f"{scene.get('bng_vehicle_model', '')} — "
+                          f"{scene.get('bng_vehicle_config', '')}",
+                     icon='AUTO')
+        root = context.view_layer.layer_collection
+        col = layout.column(align=True)
+        for pname in parts:
+            lc = _find_layer_coll(root, pname)
+            if lc is not None:
+                col.prop(lc, "hide_viewport", text=pname, toggle=True)
+
+
 class BNG_OT_electric_add(Operator):
     """Add an electrics channel driving glowMap triggers"""
 
@@ -279,6 +336,74 @@ class VIEW3D_PT_beamng_materials(Panel):
         col.operator("beamng.rebuild_materials", icon='FILE_REFRESH')
 
 
+
+
+class VIEW3D_PT_beamng_jbeam(Panel):
+    """JBeam structure status — file bindings, unsynced mesh edits and
+    selection mass for jbeam_* objects."""
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = 'BeamNG'
+    bl_label = "JBeam"
+    bl_parent_id = "VIEW3D_PT_beamng"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        return any(o.get("bng_jbeam") for o in bpy.data.objects)
+
+    def draw(self, context):
+        from ..core.jbeam_mesh import structure_sig
+        layout = self.layout
+        objs = [o for o in bpy.data.objects if o.get("bng_jbeam")]
+
+        missing = sorted({o.get("bng_jbeam_file", "") for o in objs
+                          if o.get("bng_jbeam_file")
+                          and not os.path.isfile(o["bng_jbeam_file"])})
+        for f in missing:
+            layout.label(text=f"{os.path.basename(f)} not found on disk",
+                         icon='ERROR')
+        edited = [o.name for o in objs
+                  if o.get("bng_struct_sig") and
+                  structure_sig(o) != o["bng_struct_sig"]]
+        if edited:
+            layout.label(
+                text=f"{len(edited)} mesh(es) edited since last sync",
+                icon='GREASEPENCIL')
+        elif objs:
+            layout.label(text="All structure meshes in sync",
+                         icon='CHECKMARK')
+
+        col = layout.column(align=True)
+        col.operator("beamng.jbeam_sync_to_text", icon='FILE_REFRESH')
+        row = col.row(align=True)
+        row.operator("beamng.jbeam_node_info", icon='INFO')
+
+        ob = context.active_object
+        if ob and ob.get("bng_jbeam"):
+            me = ob.data
+            ids = json.loads(ob.get("bng_node_ids", "[]") or "[]")
+            w = json.loads(ob.get("bng_node_weights", "{}") or "{}")
+            sel = [v.index for v in me.vertices if v.select]
+            box = layout.box()
+            box.label(text=f"{ob.get('bng_part') or ob.name} — "
+                           f"{len(me.vertices)} nodes / "
+                           f"{len(me.edges)} beams / "
+                           f"{len(me.polygons)} tris", icon='NODETREE')
+            mass = sum(w.values())
+            if mass:
+                box.label(text=f"part mass ~ {mass:g} kg")
+            if sel:
+                sel_ids = [ids[i] for i in sel if i < len(ids)]
+                sel_mass = sum(w.get(i, 0.0) for i in sel_ids)
+                box.label(
+                    text=f"selected: {len(sel)} node(s)"
+                         + (f" · {sel_mass:g} kg" if sel_mass else "")
+                         + (f" — {', '.join(sel_ids[:6])}"
+                            + (" …" if len(sel_ids) > 6 else "")
+                            if sel_ids else ""))
+
+
 classes = (
     BNG_ElectricChannel,
     BNG_OT_glowmap_apply,
@@ -291,6 +416,8 @@ classes = (
     VIEW3D_PT_beamng_glowmap,
     VIEW3D_PT_beamng_electrics,
     VIEW3D_PT_beamng_materials,
+    VIEW3D_PT_beamng_parts,
+    VIEW3D_PT_beamng_jbeam,
 )
 
 
