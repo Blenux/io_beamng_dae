@@ -93,4 +93,30 @@ fi
 
 echo "Generating index.json in: $REPO_DIR"
 "$BLENDER" --command extension server-generate --repo-dir="$REPO_DIR"
+
+# server-generate emits one entry per zip on disk; Blender clients pick the
+# FIRST entry per package id, so stale zips would shadow the latest release.
+# Keep only the newest version of each id.
+python3 - "$REPO_DIR/index.json" <<'PY'
+import json, sys
+
+path = sys.argv[1]
+with open(path) as f:
+    index = json.load(f)
+
+def ver_key(entry):
+    parts = str(entry.get("version", "0")).split(".")
+    return tuple(int(p) if p.isdigit() else 0 for p in parts)
+
+latest = {}
+for entry in index.get("data", []):
+    ext_id = entry.get("id")
+    if ext_id not in latest or ver_key(entry) > ver_key(latest[ext_id]):
+        latest[ext_id] = entry
+
+index["data"] = list(latest.values())
+with open(path, "w") as f:
+    json.dump(index, f, indent=2)
+    f.write("\n")
+PY
 echo "Done: $REPO_DIR/index.json"
